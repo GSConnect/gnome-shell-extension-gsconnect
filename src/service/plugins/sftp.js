@@ -269,6 +269,13 @@ const SFTPPlugin = GObject.registerClass({
      * @param {string} host - A hostname or IP address
      */
     async _removeHostKey(host) {
+        const knownHosts = Gio.File.new_for_path(GLib.build_filenamev([
+            GLib.get_home_dir(), '.ssh', 'known_hosts',
+        ]));
+
+        if (!knownHosts.query_exists(null))
+            return;
+
         for (let port = 1739; port <= 1764; port++) {
             try {
                 const ssh_keygen = this._launcher.spawnv([
