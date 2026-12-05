@@ -11,6 +11,7 @@ import * as notification from './notification.js';
 import * as pulseaudio from './pulseaudio.js';
 import * as session from './session.js';
 import * as sound from './sound.js';
+import * as tablet from './tablet.js';
 import * as upower from './upower.js';
 import * as ydotool from './ydotool.js';
 
@@ -26,6 +27,7 @@ const components = {
     pulseaudio,
     session,
     sound,
+    tablet,
     upower,
     ydotool,
 };

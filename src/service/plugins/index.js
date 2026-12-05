@@ -6,6 +6,7 @@ import * as battery from './battery.js';
 import * as clipboard from './clipboard.js';
 import * as connectivity_report from './connectivity_report.js';
 import * as contacts from './contacts.js';
+import * as digitizer from './digitizer.js';
 import * as findmyphone from './findmyphone.js';
 import * as mousepad from './mousepad.js';
 import * as mpris from './mpris.js';
@@ -24,6 +25,7 @@ export default {
     clipboard,
     connectivity_report,
     contacts,
+    digitizer,
     findmyphone,
     mousepad,
     mpris,

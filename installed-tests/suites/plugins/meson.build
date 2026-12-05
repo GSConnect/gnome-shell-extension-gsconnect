@@ -10,6 +10,7 @@ plugin_tests = [
   'BatteryPlugin',
   'ClipboardPlugin',
   'ContactsPlugin',
+  'DigitizerPlugin',
   'FindmyphonePlugin',
   'MousepadPlugin',
   'MprisPlugin',
