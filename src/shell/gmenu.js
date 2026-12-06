@@ -280,7 +280,7 @@ export class ListBox extends PopupMenu.PopupMenuSection {
     _onItemsChanged(model, position, removed, added) {
         // Clear the menu
         this.removeAll();
-        this.sub.get_children().map(child => child.destroy());
+        this._destroySubmenus();
 
         for (let i = 0, len = this.model.get_n_items(); i < len; i++) {
             const info = getItemInfo(this.model, i);
@@ -391,7 +391,16 @@ export class ListBox extends PopupMenu.PopupMenuSection {
         this._submenu = submenu;
     }
 
+    // The children of the submenu container are the actors of ListBox
+    // submenus: destroying only the actor leaves the ListBox connected to its
+    // model and to the session mode (PopupMenuBase), so destroy the menu.
+    _destroySubmenus() {
+        this._submenu = null;
+        this.sub.get_children().map(child => child._delegate.destroy());
+    }
+
     destroy() {
+        this._destroySubmenus();
         this.actor.disconnect(this._mappedId);
         this.box.disconnect(this._boxTransitionsCompletedId);
         this.sub.disconnect(this._subTransitionsCompletedId);
@@ -564,6 +573,11 @@ export class IconBox extends PopupMenu.PopupMenuSection {
     }
 
     destroy() {
+        // The submenus of the buttons are ListBox menus in the submenu
+        // container: destroying the actors only would leave them connected.
+        for (const button of this.box.get_children())
+            button.submenu?.destroy();
+
         this.actor.disconnect(this._mappedId);
         this.model.disconnect(this._itemsChangedId);
         this.action_group.disconnect(this._actionAddedId);
