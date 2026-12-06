@@ -81,6 +81,12 @@ export const Metadata = {
 };
 
 
+// Separates the id of a mirrored notification from the name of the phone
+// application it comes from and from the name of the device: the Shell reads
+// them to give each phone application its own notification source (title and
+// icon). Keep in sync with shell/notification.js.
+const META_SEPARATOR = '\u001f';
+
 // A regex for our custom notificaiton ids
 const ID_REGEX = /^(fdo|gtk)\|([^|]+)\|(.*)$/;
 
@@ -175,6 +181,9 @@ const NotificationPlugin = GObject.registerClass({
 
     _init(device) {
         super._init(device, 'notification');
+
+        // Remote id -> id the notification was shown under (see _shownId())
+        this._shownIds = new Map();
 
         this._listener = Components.acquire('notification');
         this._session = Components.acquire('session');
@@ -301,8 +310,12 @@ const NotificationPlugin = GObject.registerClass({
      */
     _handleNotification(packet) {
         // A report that a remote notification has been dismissed
-        if (packet.body.hasOwnProperty('isCancel'))
-            this.device.hideNotification(packet.body.id);
+        if (packet.body.hasOwnProperty('isCancel')) {
+            const shownId = this._shownIds.get(packet.body.id) ?? packet.body.id;
+
+            this._shownIds.delete(packet.body.id);
+            this.device.hideNotification(shownId);
+        }
 
         // A normal, remote notification
         else
@@ -471,6 +484,25 @@ const NotificationPlugin = GObject.registerClass({
         }
     }
 
+    /**
+     * The id a mirrored notification is shown under: the id plus the name of
+     * the phone application and of the device, which the Shell reads to title
+     * and illustrate the notification's source with the application, not
+     * with GSConnect.
+     *
+     * @param {string} id - The id of the notification
+     * @param {string} [appName] - The name of the phone application
+     * @returns {string} The id to show the notification under
+     */
+    _shownId(id, appName) {
+        if (!appName)
+            return id;
+
+        const clean = text => `${text}`.replaceAll(META_SEPARATOR, '');
+
+        return [id, clean(appName), clean(this.device.name)].join(META_SEPARATOR);
+    }
+
     async _downloadIcon(packet) {
         try {
             if (!packet.hasPayload())
@@ -611,8 +643,11 @@ const NotificationPlugin = GObject.registerClass({
             }
 
             // Show the notification
+            const shownId = this._shownId(id, packet.body.appName);
+
+            this._shownIds.set(packet.body.id, shownId);
             this.device.showNotification({
-                id: id,
+                id: shownId,
                 title: title,
                 body: body,
                 icon: icon,
