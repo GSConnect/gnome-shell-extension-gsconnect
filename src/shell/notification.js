@@ -13,6 +13,7 @@ import * as NotificationDaemon from 'resource:///org/gnome/shell/ui/notification
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {HAS_MESSAGELIST_NOTIFICATIONMESSAGE, getIcon} from './utils.js';
+import {PHONE_APP_METHODS, adoptSavedNotifications, routeToPhoneApp} from './phoneApp.js';
 
 const {NotificationMessage} = HAS_MESSAGELIST_NOTIFICATIONMESSAGE
     ? await import('resource:///org/gnome/shell/ui/messageList.js')  // GNOME 48+
@@ -20,13 +21,6 @@ const {NotificationMessage} = HAS_MESSAGELIST_NOTIFICATIONMESSAGE
 
 const APP_ID = 'org.gnome.Shell.Extensions.GSConnect';
 const APP_PATH = '/org/gnome/Shell/Extensions/GSConnect';
-
-
-// deviceId Pattern (<device-id>|<remote-id>)
-const DEVICE_REGEX = new RegExp(/^([^|]+)\|([\s\S]+)$/);
-
-// requestReplyId Pattern (<device-id>|<remote-id>)|<reply-id>)
-const REPLY_REGEX = new RegExp(/^([^|]+)\|([\s\S]+)\|([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/, 'i');
 
 
 /**
@@ -212,27 +206,6 @@ const Source = GObject.registerClass({
     }
 
     /*
-     * Parse the id to determine if it's a repliable notification, device
-     * notification or a regular local notification
-     */
-    _parseNotificationId(notificationId) {
-        let idMatch, deviceId, requestReplyId, remoteId, localId;
-
-        if ((idMatch = REPLY_REGEX.exec(notificationId))) {
-            [, deviceId, remoteId, requestReplyId] = idMatch;
-            localId = `${deviceId}|${remoteId}`;
-
-        } else if ((idMatch = DEVICE_REGEX.exec(notificationId))) {
-            [, deviceId, remoteId] = idMatch;
-            localId = `${deviceId}|${remoteId}`;
-
-        } else {
-            localId = notificationId;
-        }
-        return [idMatch, deviceId, requestReplyId, remoteId, localId];
-    }
-
-    /*
      * Add notification to source or update existing notification with extra
      * GsConnect information
      */
@@ -305,8 +278,11 @@ const Source = GObject.registerClass({
             }
         }
 
+        // A notification of a phone application has the source of the application
+        notification = routeToPhoneApp(this, notification, () => new Source(APP_ID, this._dbusImpl));
+
         const createdNotification = this._createNotification(notification);
-        this._addNotificationToMessageTray(createdNotification);
+        createdNotification.source._addNotificationToMessageTray(createdNotification);
 
         this._notificationPending = false;
     }
@@ -345,6 +321,32 @@ const Source = GObject.registerClass({
 });
 
 
+// The phone applications' sources: see phoneApp.js
+Object.assign(Source.prototype, PHONE_APP_METHODS);
+
+const PATCHED_METHODS = [
+    '_closeGSConnectNotification',
+    '_parseNotificationId',
+    '_createNotification',
+    'removeNotification',
+    'serialize',
+    'destroy',
+    'addNotification',
+    '_addNotificationToMessageTray',
+    'createBanner',
+];
+
+/**
+ * Patch GSConnect's methods into a GtkNotificationDaemonAppSource.
+ *
+ * @param {NotificationDaemon.GtkNotificationDaemonAppSource} source - The source
+ */
+function patchSource(source) {
+    for (const method of PATCHED_METHODS)
+        source[method] = Source.prototype[method];
+}
+
+
 /**
  * If there is an active GtkNotificationDaemonAppSource for GSConnect when the
  * extension is loaded, it has to be patched in place.
@@ -354,12 +356,7 @@ export function patchGSConnectNotificationSource() {
 
     if (source !== undefined) {
         // Patch in the subclassed methods
-        source._closeGSConnectNotification = Source.prototype._closeGSConnectNotification;
-        source._parseNotificationId = Source.prototype._parseNotificationId;
-        source._createNotification = Source.prototype._createNotification;
-        source.addNotification = Source.prototype.addNotification;
-        source._addNotificationToMessageTray = Source.prototype._addNotificationToMessageTray;
-        source.createBanner = Source.prototype.createBanner;
+        patchSource(source);
 
         // Connect to existing notifications
         for (const notification of Object.values(source._notifications)) {
@@ -369,6 +366,9 @@ export function patchGSConnectNotificationSource() {
                 notification.disconnect(_id);
             });
         }
+
+        // The notifications the Shell restored before this extension was enabled
+        adoptSavedNotifications(source, () => new Source(APP_ID, source._dbusImpl));
     }
 }
 
@@ -383,14 +383,8 @@ const __ensureAppSource = GtkNotificationDaemon.prototype._ensureAppSource;
 const _ensureAppSource = function (appId) {
     const source = __ensureAppSource.call(this, appId);
 
-    if (source._appId === APP_ID) {
-        source._closeGSConnectNotification = Source.prototype._closeGSConnectNotification;
-        source._parseNotificationId = Source.prototype._parseNotificationId;
-        source._createNotification = Source.prototype._createNotification;
-        source.addNotification = Source.prototype.addNotification;
-        source._addNotificationToMessageTray = Source.prototype._addNotificationToMessageTray;
-        source.createBanner = Source.prototype.createBanner;
-    }
+    if (source._appId === APP_ID)
+        patchSource(source);
 
     return source;
 };
