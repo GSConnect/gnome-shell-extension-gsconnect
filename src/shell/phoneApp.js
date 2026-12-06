@@ -8,6 +8,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as NotificationDaemon from 'resource:///org/gnome/shell/ui/notificationDaemon.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
+import {attachDesktopTarget} from './phoneAppOpen.js';
+
 // Separates the id of a mirrored notification from the name of the phone
 // application and of the device (see the notification plugin of the service).
 const META_SEPARATOR = '\u001f';
@@ -216,6 +218,7 @@ export function adoptSavedNotifications(parent, create) {
             adopted.deviceId = deviceId;
             adopted.remoteId = remoteId;
             adopted.requestReplyId = requestReplyId;
+            attachDesktopTarget(adopted);
             adopted.connect('destroy', (_notification, reason) => {
                 parent._closeGSConnectNotification(adopted, reason);
                 if (parent._notifications[localId] === adopted)

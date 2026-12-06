@@ -14,6 +14,7 @@ import * as NotificationDaemon from 'resource:///org/gnome/shell/ui/notification
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {HAS_MESSAGELIST_NOTIFICATIONMESSAGE, getIcon} from './utils.js';
 import {PHONE_APP_METHODS, adoptSavedNotifications, routeToPhoneApp} from './phoneApp.js';
+import {attachDesktopTarget} from './phoneAppOpen.js';
 
 const {NotificationMessage} = HAS_MESSAGELIST_NOTIFICATIONMESSAGE
     ? await import('resource:///org/gnome/shell/ui/messageList.js')  // GNOME 48+
@@ -250,6 +251,9 @@ const Source = GObject.registerClass({
                 this._closeGSConnectNotification(notification, reason);
                 delete this._notifications[localId];
             });
+
+            // A click opens the application of this computer that matches the phone's
+            attachDesktopTarget(notification);
 
         // Service Notification
         } else {

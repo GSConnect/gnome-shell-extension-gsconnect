@@ -1,0 +1,21 @@
+{
+  "options": {"click": "app"},
+  "apps": {
+    "com.google.android.calendar": {"desktop": ["org.gnome.Calendar", "org.gnome.Evolution"], "url": "https://calendar.google.com/"},
+    "com.google.android.contacts": {"desktop": ["org.gnome.Contacts"], "url": "https://contacts.google.com/"},
+    "com.google.android.apps.weather": {"desktop": ["org.gnome.Weather"]},
+    "com.google.android.apps.maps": {"desktop": ["org.gnome.Maps"], "url": "https://www.google.com/maps"},
+    "com.google.android.apps.magazines": {"url": "https://news.google.com/"},
+    "com.google.android.gm": {"desktop": ["org.gnome.Geary", "org.mozilla.Thunderbird"], "url": "https://mail.google.com/"},
+    "com.google.android.youtube": {"desktop": ["chrome-agimnkijcaahngcdmfeangaknmldooml-Default"], "url": "https://www.youtube.com/"},
+    "com.whatsapp": {"desktop": ["com.rtosta.zapzap", "com.github.eneshecan.WhatsAppForLinux"], "url": "https://web.whatsapp.com/"},
+    "org.thoughtcrime.securesms": {"desktop": ["org.signal.Signal"]},
+    "org.telegram.messenger": {"desktop": ["org.telegram.desktop"]},
+    "com.discord": {"desktop": ["com.discordapp.Discord"]},
+    "com.spotify.music": {"desktop": ["com.spotify.Client"]},
+    "com.linkedin.android": {"url": "https://www.linkedin.com/notifications/"},
+    "com.revolut.revolut": {"url": "https://app.revolut.com/"},
+    "com.dealabs.apps.android": {"url": "https://www.dealabs.com/"},
+    "io.homeassistant.companion.android": {"url": {"extension": "maison@ardoise.local", "schema": "org.gnome.shell.extensions.maison", "key": "url"}}
+  }
+}
