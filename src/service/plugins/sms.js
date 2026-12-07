@@ -396,33 +396,26 @@ const SMSPlugin = GObject.registerClass({
      *
      * @param {object[]} addresses - A list of address objects
      * @param {string} messageBody - The message text
-     * @param {number} [event] - An event bitmask
-     * @param {boolean} [forceSms] - Whether to force SMS
+     * @param {number} [event] - An event bitmask (retained for callers)
+     * @param {boolean} [forceSms] - Whether to force SMS (retained for callers)
      * @param {number} [subId] - The SIM card to use
      */
     sendMessage(addresses, messageBody, event = 1, forceSms = false, subId = undefined) {
-        // TODO: waiting on support in kdeconnect-android
-        // if (this._version === 1) {
+        const body = {
+            sendSms: true,
+            phoneNumber: addresses[0].address,
+            messageBody: messageBody,
+        };
+
+        // The Android SMS plugin accepts subID even with the legacy address
+        // format. Without it, Android uses its default SMS subscription.
+        if (Number.isInteger(subId) && subId >= 0)
+            body.subID = subId;
+
         this.device.sendPacket({
             type: 'kdeconnect.sms.request',
-            body: {
-                sendSms: true,
-                phoneNumber: addresses[0].address,
-                messageBody: messageBody,
-            },
+            body: body,
         });
-        // } else if (this._version === 2) {
-        //     this.device.sendPacket({
-        //         type: 'kdeconnect.sms.request',
-        //         body: {
-        //             version: 2,
-        //             addresses: addresses,
-        //             messageBody: messageBody,
-        //             forceSms: forceSms,
-        //             sub_id: subId
-        //         }
-        //     });
-        // }
     }
 
     /**

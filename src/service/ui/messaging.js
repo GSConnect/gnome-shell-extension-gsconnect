@@ -313,6 +313,7 @@ const Conversation = GObject.registerClass({
     Children: [
         'entry', 'list', 'scrolled',
         'pending', 'pending-box',
+        'sim-box', 'sim-selector',
     ],
 }, class MessagingConversation extends Gtk.Grid {
 
@@ -336,6 +337,12 @@ const Conversation = GObject.registerClass({
             'notify::connected',
             this._onConnected.bind(this)
         );
+
+        this._threadsChangedId = this.plugin.connect(
+            'notify::threads',
+            this._updateSimSelector.bind(this)
+        );
+        this._updateSimSelector();
 
         // Pending messages
         this.pending.message = {
@@ -450,6 +457,46 @@ const Conversation = GObject.registerClass({
             this.addresses = message.addresses;
             this._thread_id = thread_id;
         }
+
+        this._updateSimSelector();
+    }
+
+    _onSimChanged() {
+        if (!this._updatingSimSelector)
+            this._selectedSim = this.sim_selector.get_active_id();
+    }
+
+    _updateSimSelector() {
+        // The SMS protocol exposes subscription IDs in message history, but
+        // does not provide a separate list of installed SIM cards.
+        const ids = new Set();
+
+        for (const thread of Object.values(this.plugin.threads)) {
+            for (const message of thread) {
+                if (Number.isInteger(message.sub_id) && message.sub_id >= 0)
+                    ids.add(message.sub_id);
+            }
+        }
+
+        this._updatingSimSelector = true;
+        this.sim_selector.remove_all();
+        this.sim_selector.append('-1', _('Phone default'));
+
+        for (const id of [...ids].sort((a, b) => a - b))
+            this.sim_selector.append(`${id}`, _('SIM (ID %d)').format(id));
+
+        const thread = this.plugin.threads[this.thread_id];
+        const latest = thread && thread[thread.length - 1];
+        const suggested = latest && ids.has(latest.sub_id)
+            ? `${latest.sub_id}` : '-1';
+
+        if (this._selectedSim !== '-1' &&
+            !ids.has(Number(this._selectedSim)))
+            this._selectedSim = null;
+
+        this.sim_selector.set_active_id(this._selectedSim || suggested);
+        this.sim_box.visible = ids.size > 0;
+        this._updatingSimSelector = false;
     }
 
     _onConnected(device) {
@@ -459,6 +506,7 @@ const Conversation = GObject.registerClass({
 
     _onDestroy(conversation) {
         conversation.device.disconnect(conversation._connectedId);
+        conversation.plugin.disconnect(conversation._threadsChangedId);
         conversation._vadj.disconnect(conversation._scrolledId);
 
         conversation.list.foreach(message => {
@@ -501,7 +549,14 @@ const Conversation = GObject.registerClass({
             return;
 
         // Send the message
-        this.plugin.sendMessage(this.addresses, this.entry.text);
+        const subId = this.sim_selector.get_active_id();
+        this.plugin.sendMessage(
+            this.addresses,
+            this.entry.text,
+            1,
+            false,
+            subId === '-1' || subId === null ? undefined : Number(subId)
+        );
 
         // Add a phony message in the pending box
         const message = new Gtk.Label({

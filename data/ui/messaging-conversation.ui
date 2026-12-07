@@ -77,6 +77,32 @@ SPDX-License-Identifier: GPL-2.0-or-later
       </packing>
     </child>
     <child>
+      <object class="GtkBox" id="sim-box">
+        <property name="visible">False</property>
+        <property name="spacing">6</property>
+        <property name="margin_left">6</property>
+        <property name="margin_right">6</property>
+        <property name="margin_top">6</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="visible">True</property>
+            <property name="label" translatable="yes">Send via</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkComboBoxText" id="sim-selector">
+            <property name="visible">True</property>
+            <property name="hexpand">True</property>
+            <signal name="changed" handler="_onSimChanged" swapped="no"/>
+          </object>
+        </child>
+      </object>
+      <packing>
+        <property name="left_attach">0</property>
+        <property name="top_attach">1</property>
+      </packing>
+    </child>
+    <child>
       <object class="GtkEntry" id="entry">
         <property name="visible">True</property>
         <property name="can_focus">True</property>
@@ -103,7 +129,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
       </object>
       <packing>
         <property name="left_attach">0</property>
-        <property name="top_attach">1</property>
+        <property name="top_attach">2</property>
       </packing>
     </child>
   </template>
