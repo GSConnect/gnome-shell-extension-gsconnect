@@ -342,6 +342,13 @@ const Conversation = GObject.registerClass({
             'notify::threads',
             this._updateSimSelector.bind(this)
         );
+        this._connectivityPlugin = this.device._plugins.get('connectivity_report');
+        if (this._connectivityPlugin) {
+            this._subscriptionsChangedId = this._connectivityPlugin.connect(
+                'subscriptions-changed',
+                this._updateSimSelector.bind(this)
+            );
+        }
         this._updateSimSelector();
 
         // Pending messages
@@ -462,41 +469,90 @@ const Conversation = GObject.registerClass({
     }
 
     _onSimChanged() {
-        if (!this._updatingSimSelector)
+        if (!this._updatingSimSelector) {
             this._selectedSim = this.sim_selector.get_active_id();
+            this._updateSimTooltip();
+        }
+    }
+
+    _updateSimTooltip() {
+        const id = this.sim_selector.get_active_id();
+        const data = this._sims?.get(Number(id));
+
+        if (!data || id === '-1') {
+            this.sim_selector.tooltip_text = _("Use the phone's default SMS SIM");
+            return;
+        }
+
+        const details = [];
+
+        if (data.name)
+            details.push(_('Name: %s').format(data.name));
+
+        if (Number.isInteger(data.slot) && data.slot > 0)
+            details.push(_('Slot: %d').format(data.slot));
+
+        details.push(_('Subscription ID: %d').format(Number(id)));
+
+        if (data.networkType)
+            details.push(_('Network: %s').format(data.networkType));
+
+        if (Number.isInteger(data.signalStrength) && data.signalStrength >= 0)
+            details.push(_('Signal: %d/4').format(data.signalStrength));
+
+        this.sim_selector.tooltip_text = details.join('\n');
     }
 
     _updateSimSelector() {
-        // The SMS protocol exposes subscription IDs in message history, but
-        // does not provide a separate list of installed SIM cards.
-        const ids = new Set();
+        // Prefer active subscriptions from the connectivity report; fall back
+        // to SMS history if the phone doesn't provide connectivity reports.
+        const subscriptions = this._connectivityPlugin?.subscriptions;
+        const sims = new Map();
 
-        for (const thread of Object.values(this.plugin.threads)) {
-            for (const message of thread) {
-                if (Number.isInteger(message.sub_id) && message.sub_id >= 0)
-                    ids.add(message.sub_id);
+        if (subscriptions) {
+            for (const [id, data] of Object.entries(subscriptions)) {
+                if (Number.isSafeInteger(Number(id)) && Number(id) >= 0)
+                    sims.set(Number(id), data);
+            }
+        } else {
+            for (const thread of Object.values(this.plugin.threads)) {
+                for (const message of thread) {
+                    if (Number.isInteger(message.sub_id) && message.sub_id >= 0)
+                        sims.set(message.sub_id, {});
+                }
             }
         }
 
+        this._sims = sims;
         this._updatingSimSelector = true;
         this.sim_selector.remove_all();
         this.sim_selector.append('-1', _('Phone default'));
 
-        for (const id of [...ids].sort((a, b) => a - b))
-            this.sim_selector.append(`${id}`, _('SIM (ID %d)').format(id));
+        for (const [id, data] of [...sims].sort(([a], [b]) => a - b)) {
+            let label = _('SIM (ID %d)').format(id);
+
+            if (Number.isInteger(data.slot) && data.slot > 0)
+                label = _('SIM %d').format(data.slot);
+
+            if (data.name)
+                label = _('%s (%s)').format(data.name, label);
+
+            this.sim_selector.append(`${id}`, label);
+        }
 
         const thread = this.plugin.threads[this.thread_id];
         const latest = thread && thread[thread.length - 1];
-        const suggested = latest && ids.has(latest.sub_id)
+        const suggested = latest && sims.has(latest.sub_id)
             ? `${latest.sub_id}` : '-1';
 
         if (this._selectedSim !== '-1' &&
-            !ids.has(Number(this._selectedSim)))
+            !sims.has(Number(this._selectedSim)))
             this._selectedSim = null;
 
         this.sim_selector.set_active_id(this._selectedSim || suggested);
-        this.sim_box.visible = ids.size > 0;
+        this.sim_box.visible = sims.size > 1;
         this._updatingSimSelector = false;
+        this._updateSimTooltip();
     }
 
     _onConnected(device) {
@@ -507,6 +563,15 @@ const Conversation = GObject.registerClass({
     _onDestroy(conversation) {
         conversation.device.disconnect(conversation._connectedId);
         conversation.plugin.disconnect(conversation._threadsChangedId);
+        if (conversation._subscriptionsChangedId &&
+            GObject.signal_handler_is_connected(
+                conversation._connectivityPlugin,
+                conversation._subscriptionsChangedId
+            )) {
+            conversation._connectivityPlugin.disconnect(
+                conversation._subscriptionsChangedId
+            );
+        }
         conversation._vadj.disconnect(conversation._scrolledId);
 
         conversation.list.foreach(message => {

@@ -158,12 +158,16 @@ describe('The sms plugin', function () {
         await testRig.prepare({
             localDevice: {
                 incomingCapabilities: [
+                    'kdeconnect.connectivity_report',
+                    'kdeconnect.connectivity_report.request',
                     'kdeconnect.sms.messages',
                     'kdeconnect.sms.request',
                     'kdeconnect.sms.request_conversation',
                     'kdeconnect.sms.request_conversations',
                 ],
                 outgoingCapabilities: [
+                    'kdeconnect.connectivity_report',
+                    'kdeconnect.connectivity_report.request',
                     'kdeconnect.sms.messages',
                     'kdeconnect.sms.request',
                     'kdeconnect.sms.request_conversation',
@@ -172,12 +176,16 @@ describe('The sms plugin', function () {
             },
             remoteDevice: {
                 incomingCapabilities: [
+                    'kdeconnect.connectivity_report',
+                    'kdeconnect.connectivity_report.request',
                     'kdeconnect.sms.messages',
                     'kdeconnect.sms.request',
                     'kdeconnect.sms.request_conversation',
                     'kdeconnect.sms.request_conversations',
                 ],
                 outgoingCapabilities: [
+                    'kdeconnect.connectivity_report',
+                    'kdeconnect.connectivity_report.request',
                     'kdeconnect.sms.messages',
                     'kdeconnect.sms.request',
                     'kdeconnect.sms.request_conversation',
@@ -270,8 +278,28 @@ describe('The sms plugin', function () {
         window.thread_id = '1';
 
         const conversation = window.stack.visible_child;
+        const connectivity = testRig.localDevice._plugins.get('connectivity_report');
+        connectivity._receiveState({body: {
+            signalStrengths: {
+                1: {networkType: '4G', signalStrength: 3, name: 'Carrier A', slot: 1},
+            },
+        }});
+        expect(conversation.sim_box.visible).toBeFalse();
+
+        connectivity._receiveState({body: {
+            signalStrengths: {
+                1: {networkType: '4G', signalStrength: 3, name: 'Carrier A', slot: 1},
+                2: {networkType: '5G', signalStrength: 4, name: 'Carrier B', slot: 2},
+            },
+        }});
         expect(conversation.sim_box.visible).toBeTrue();
         expect(conversation.sim_selector.get_active_id()).toBe('1');
+        expect(conversation.sim_selector.get_active_text()).toBe('Carrier A (SIM 1)');
+        expect(conversation.sim_selector.tooltip_text).toContain('Name: Carrier A');
+        expect(conversation.sim_selector.tooltip_text).toContain('Slot: 1');
+        expect(conversation.sim_selector.tooltip_text).toContain('Subscription ID: 1');
+        expect(conversation.sim_selector.tooltip_text).toContain('Network: 4G');
+        expect(conversation.sim_selector.tooltip_text).toContain('Signal: 3/4');
 
         spyOn(remoteDevice, 'handlePacket').and.callThrough();
         conversation.entry.text = 'selected SIM';
@@ -287,6 +315,9 @@ describe('The sms plugin', function () {
         conversation.sim_selector.set_active_id('-1');
         conversation._updateSimSelector();
         expect(conversation.sim_selector.get_active_id()).toBe('-1');
+        expect(conversation.sim_selector.tooltip_text).toBe(
+            "Use the phone's default SMS SIM"
+        );
     });
 
     it('can send SMS messages', async function () {
