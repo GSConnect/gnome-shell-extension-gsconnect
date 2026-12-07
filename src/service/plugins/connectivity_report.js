@@ -30,6 +30,9 @@ export const Metadata = {
  */
 const ConnectivityReportPlugin = GObject.registerClass({
     GTypeName: 'GSConnectConnectivityReportPlugin',
+    Signals: {
+        'subscriptions-changed': {},
+    },
 }, class ConnectivityReportPlugin extends Plugin {
 
     _init(device) {
@@ -110,6 +113,10 @@ const ConnectivityReportPlugin = GObject.registerClass({
         );
     }
 
+    get subscriptions() {
+        return this._subscriptions;
+    }
+
     connected() {
         super.connected();
 
@@ -131,13 +138,16 @@ const ConnectivityReportPlugin = GObject.registerClass({
      */
     _receiveState(packet) {
         if (packet.body.signalStrengths) {
-            // TODO: Only first SIM (subscriptionID) is supported at the moment
-            const subs = Object.keys(packet.body.signalStrengths);
+            // Preserve every active subscription for clients such as SMS.
+            // The indicator still displays the first SIM's signal.
+            this._subscriptions = packet.body.signalStrengths;
+            const subs = Object.keys(this._subscriptions);
             const firstSub = Math.min.apply(null, subs);
-            const data = packet.body.signalStrengths[firstSub];
+            const data = this._subscriptions[firstSub];
 
-            this._networkType = data.networkType;
-            this._signalStrength = data.signalStrength;
+            this._networkType = data?.networkType || '';
+            this._signalStrength = data?.signalStrength ?? -1;
+            this.emit('subscriptions-changed');
         }
 
         // Update DBus state
