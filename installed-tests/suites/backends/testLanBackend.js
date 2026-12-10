@@ -127,8 +127,11 @@ describe('A LAN channel service', function () {
     });
 
     it('can be stopped', function () {
+        const localBaseSocket = localChannel._connection.base_io_stream.socket;
+
         local.stop();
         expect(local.active).toBeFalse();
+        expect(localBaseSocket.get_timeout()).toBe(1);
 
         remote.stop();
         expect(remote.active).toBeFalse();
@@ -143,6 +146,32 @@ describe('A LAN channel service', function () {
     });
 
     // TODO: restarting stopped services
+});
+
+
+describe('LAN socket configuration', function () {
+    it('sets keepalive and TCP user timeout on sockets', function () {
+        const socket = Gio.Socket.new(
+            Gio.SocketFamily.IPV4,
+            Gio.SocketType.STREAM,
+            Gio.SocketProtocol.TCP
+        );
+
+        try {
+            Lan._configureSocket({socket});
+
+            expect(socket.get_keepalive()).toBeTrue();
+
+            if (Lan._LINUX_SOCKETS) {
+                expect(socket.get_option(6, 4)).toEqual([true, 10]);
+                expect(socket.get_option(6, 5)).toEqual([true, 5]);
+                expect(socket.get_option(6, 6)).toEqual([true, 3]);
+                expect(socket.get_option(6, 18)).toEqual([true, 25000]);
+            }
+        } finally {
+            socket.close();
+        }
+    });
 });
 
 

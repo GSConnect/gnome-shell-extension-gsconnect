@@ -71,6 +71,13 @@ export function _configureSocket(connection) {
         // Do this last because an error setting the keepalive options would
         // result in a socket that never times out
         connection.socket.set_keepalive(true);
+
+        // If the device hasn't responded for a while, the connection should
+        // close automatically. Usually keepalive does this, but if we tried to
+        // send packets in the meantime, Linux ignores the keepalive timeout, so
+        // we need to set the timeout manually.
+        if (_LINUX_SOCKETS)
+            connection.socket.set_option(6, 18, 25000); // TCP_USER_TIMEOUT
     } catch (e) {
         debug(e, 'Configuring Socket');
     }
@@ -927,14 +934,60 @@ export const Channel = GObject.registerClass({
         this.backend.channels.delete(this.address);
         this.cancellable.cancel();
 
-        if (this._connection)
-            this._connection.close_async(GLib.PRIORITY_DEFAULT, null, null);
+        const connection = this._connection;
+        const inputStream = this.input_stream;
+        const outputStream = this.output_stream;
 
-        if (this.input_stream)
-            this.input_stream.close_async(GLib.PRIORITY_DEFAULT, null, null);
+        if (!connection) {
+            if (inputStream)
+                inputStream.close_async(GLib.PRIORITY_DEFAULT, null, null);
 
-        if (this.output_stream)
-            this.output_stream.close_async(GLib.PRIORITY_DEFAULT, null, null);
+            if (outputStream)
+                outputStream.close_async(GLib.PRIORITY_DEFAULT, null, null);
+
+            return;
+        }
+
+        const baseStream = connection instanceof Gio.TlsConnection
+            ? connection.base_io_stream
+            : connection;
+
+        // Make the final packet timeout after 1s to avoid blocking closing the
+        // connection for longer
+        if (baseStream instanceof Gio.SocketConnection) {
+            try {
+                if (!baseStream.socket.is_closed())
+                    baseStream.socket.set_timeout(1);
+            } catch (e) {
+                debug(e);
+            }
+        }
+
+        connection.close_async(GLib.PRIORITY_DEFAULT, null, (conn, res) => {
+            try {
+                conn.close_finish(res);
+            } catch (e) {
+                debug(e);
+
+                // If the closing failed (eg. due to a timeout with a dead
+                // client), don't block indefinitely and instead manually
+                // shutdown the connection
+                if (baseStream instanceof Gio.SocketConnection) {
+                    try {
+                        if (!baseStream.socket.is_closed())
+                            baseStream.socket.shutdown(true, true);
+                    } catch (err) {
+                        debug(err);
+                    }
+                }
+            }
+
+            if (inputStream)
+                inputStream.close_async(GLib.PRIORITY_DEFAULT, null, null);
+
+            if (outputStream)
+                outputStream.close_async(GLib.PRIORITY_DEFAULT, null, null);
+        });
     }
 
     async download(packet, target, cancellable = null) {
