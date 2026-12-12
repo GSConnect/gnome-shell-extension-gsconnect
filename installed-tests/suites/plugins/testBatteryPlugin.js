@@ -123,6 +123,27 @@ describe('The battery plugin', function () {
         expect(remotePlugin.time).toBeGreaterThan(0);
     });
 
+    it('falls back to default rates for invalid cached rates', function () {
+        const {_charging, _level, _chargeState, _dischargeState} = remotePlugin;
+        remotePlugin._level = 40;
+
+        // Charging: 54 seconds per percent, for the 60% left to charge
+        remotePlugin._charging = true;
+        remotePlugin._chargeState = [0, 0, -1];
+        remotePlugin._initEstimate();
+        expect(remotePlugin.time).toBe(54 * 60);
+
+        // Discharging: 864 seconds per percent, for the 40% left
+        remotePlugin._charging = false;
+        remotePlugin._dischargeState = [0, 0, -1];
+        remotePlugin._initEstimate();
+        expect(remotePlugin.time).toBe(864 * 40);
+
+        Object.assign(remotePlugin,
+            {_charging, _level, _chargeState, _dischargeState});
+        remotePlugin._initEstimate();
+    });
+
     it('updates the GAction state', function () {
         const batteryAction = remotePlugin.device.lookup_action('battery');
         const [charging, icon, level, time] = batteryAction.state.deepUnpack();

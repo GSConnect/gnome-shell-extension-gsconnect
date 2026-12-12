@@ -171,7 +171,7 @@ const BatteryPlugin = GObject.registerClass({
             [rate,, level] = this._dischargeState;
 
         if (!Number.isFinite(rate) || rate < 1)
-            rate = this.charging ? 864 : 90;
+            rate = this.charging ? 54 : 864;
 
         if (!Number.isFinite(level) || level < 0)
             level = this.level;
