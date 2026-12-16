@@ -184,7 +184,7 @@ const Store = GObject.registerClass({
         try {
             // Get an EBookClient and EBookView
             const uid = source.get_uid();
-            const client = await EBook.BookClient.connect(source, null);
+            const client = await EBook.BookClient.connect(source, 10, null);
             const [view] = await client.get_view('exists "tel"', null);
 
             // Watch the view for changes to the address book
