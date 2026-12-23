@@ -52,16 +52,10 @@ LOCALE_DIR = os.path.join(
 if not os.path.exists(LOCALE_DIR):
     LOCALE_DIR = None
 
-try:
-    i18n = gettext.translation(SERVICE_NAME, localedir=LOCALE_DIR)
-    _ = i18n.gettext
-
-except (IOError, OSError) as e:
-    print("GSConnect: {0}".format(str(e)))
-    i18n = gettext.translation(
-        SERVICE_NAME, localedir=LOCALE_DIR, fallback=True
-    )
-    _ = i18n.gettext
+# There is no catalog for English, the source language, so finding none is not
+# an error
+i18n = gettext.translation(SERVICE_NAME, localedir=LOCALE_DIR, fallback=True)
+_ = i18n.gettext
 
 
 class GSConnectShareExtension(GObject.Object, FileManager.MenuProvider):
